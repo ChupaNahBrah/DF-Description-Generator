@@ -1,10 +1,10 @@
 # Applies tag-based filtering
 
-# list_of_available_subcats = set(entry["subcategory"] for entry in _index["tags"][tag to lookup])
+import logging
+from collections import defaultdict
 
 from ..data.loader import GlobalState
-from collections import defaultdict
-import logging
+
 logger = logging.getLogger(__name__)
 
 # Filters and adds subjects to a list that have the specified tag, excluding any disallowed tags
@@ -22,7 +22,6 @@ def subject_filter_by_tag(tag_filter, excluded_tags):
     return filtered_list
 
 
-# TODO: does the subject need to match all tag or any tag?
 def filter_categories_for_tag(tag_filter=None, excluded_tags=None):
     '''
     Build a filtered category → subcategory mapping, based on included and excluded tags.
@@ -113,8 +112,12 @@ def subject_filter_by_subcategory_tag(subcategory, tag_filter=None, excluded_tag
     for candidate_id in GlobalState.index["subcategories"][subcategory]:
         candidate_dict = GlobalState.all_subjects[candidate_id]
         candidate_tags = candidate_dict["tags"]
-        # If the possible candidate subject has all the required tags and none of the excluded ones
-        if all(tag in candidate_tags for tag in tag_filter) and not any(tag in candidate_tags for tag in excluded_tags):
+        
+        #Subject is a candidate if it has any of the required tags and none of the excluded ones
+        matches_required = not tag_filter or any(tag in candidate_tags for tag in tag_filter)
+        has_excluded = any(tag in candidate_tags for tag in excluded_tags)
+        
+        if matches_required and not has_excluded:
             filtered_list.append(candidate_id)
 
     logger.debug("filter returned %s subjects", len(filtered_list))
