@@ -34,7 +34,7 @@ def reset_runtime_state():
     GlobalState.index = {
         "categories": defaultdict(set), 
         "subcategories": defaultdict(list),
-        "tags": defaultdict(dict),
+        "tags": defaultdict(list),
         "x_descriptions": defaultdict(list),
         "xy_descriptions": defaultdict(list)
     }
@@ -75,21 +75,18 @@ def load_subjects():
                 # Add current subject to all_subjects (subject_id -> full subject data)
                 GlobalState.all_subjects[current_subj_id] = current_subj
                     
-                # Map category -> set(subcategories)
+                # Map category -> set(subcategories contained in that category)
                 current_subj_cat = current_subj["category"]
                 current_subj_subcat = current_subj["subcategory"]
                 GlobalState.index["categories"][current_subj_cat].add(current_subj_subcat)
                     
-                # Map subcategory -> list(subject IDs in subcat)
+                # Map subcategory -> list(subject IDs in the subcat)
                 GlobalState.index["subcategories"][current_subj_subcat].append(current_subj_id)
 
-                current_subj_tags = current_subj['tags']
+                # Map tags -> list(Subject IDs with the tag)
                 for tag in current_subj["tags"]:
-                    GlobalState.index["tags"][tag][current_subj_id] = {
-                        "id": current_subj_id,
-                        "tags": current_subj_tags,
-                        "subcategory": current_subj_subcat
-                    }
+                    GlobalState.index["tags"][tag].append(current_subj_id)
+
             logger.debug("loaded %s subject records from %s", len(data), filepath.name)
     logger.info(
         "loaded %s subjects across %s categories, %s subcategories, and %s tags",

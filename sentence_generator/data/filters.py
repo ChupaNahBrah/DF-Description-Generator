@@ -7,17 +7,18 @@ from ..data.loader import GlobalState
 
 logger = logging.getLogger(__name__)
 
-# Filters and adds subjects to a list that have the specified tag, excluding any disallowed tags
+# Filters and adds subject IDs to a list that have the specified tag, excluding any disallowed tags
 def subject_filter_by_tag(tag_filter, excluded_tags):
     logger.debug("filtering subjects by tag; filter=%r excluded_tags=%r", tag_filter, excluded_tags)
 
-    filtered_list = []
+    filtered_ids = set()
 
-    for subject in GlobalState.index["tags"][tag_filter].values():
+    for subject_id in GlobalState.index["tags"][tag_filter]:
         # Exclude from the filter any subject that has any tags that are prohibited
-        if not any(tag in subject["tags"] for tag in excluded_tags):
-            filtered_list.append(subject)
+        if not any(tag in GlobalState.all_subjects[subject_id]["tags"] for tag in excluded_tags):
+            filtered_ids.add(subject_id)
 
+    filtered_list = list(filtered_ids)
     logger.debug("filter returned %s options", len(filtered_list))
     return filtered_list
 
@@ -40,7 +41,7 @@ def filter_categories_for_tag(tag_filter=None, excluded_tags=None):
     if isinstance(tag_filter, str):
         tag_filter = [tag_filter]
 
-    filtered_subcategory_list = set()
+    filtered_subcategory_set = set()
     filtered_category_dict = defaultdict(set)
 
     # ─────────────────────────────────────
@@ -57,7 +58,7 @@ def filter_categories_for_tag(tag_filter=None, excluded_tags=None):
     if tag_filter:
         subject_ids = set()
         for tag in tag_filter:
-            subject_ids.update(GlobalState.index["tags"].get(tag, {}).keys())
+            subject_ids.update(GlobalState.index["tags"].get(tag, []))
     else:
         # No tag filter -> start with all tags
         subject_ids = set(GlobalState.all_subjects.keys())
@@ -71,14 +72,14 @@ def filter_categories_for_tag(tag_filter=None, excluded_tags=None):
         # Exclude from the filter any subject that has any tags that are prohibited
         # "If none of the tags in excluded_tags are present in this subject's tag list"
         if not any(tag in subject["tags"] for tag in excluded_tags):
-            filtered_subcategory_list.add(subject["subcategory"])
+            filtered_subcategory_set.add(subject["subcategory"])
         
     # ─────────────────────────────────────
     # Rebuild filtered category → subcategory mapping
     # ─────────────────────────────────────
     for category, subcategories in GlobalState.index["categories"].items():
         for sub in subcategories:
-            if sub in filtered_subcategory_list:
+            if sub in filtered_subcategory_set:
                 filtered_category_dict[category].add(sub)
 
     logger.debug(
