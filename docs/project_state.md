@@ -1,60 +1,89 @@
 # Project State
 
 ## Current Focus
-Build a robust testing and logging foundation before continuing deeper bug fixes.
-
-The immediate goal is to make the program easier to diagnose and safer to refactor by:
-- defining invariants
-- expanding test coverage
-- adding structured logging
-- isolating known bugs through repeatable tests
+The logging pass is complete based on the functions reviewed in conversation.
+Finish the tag-index refactor and resume the agreed loader tests, working one
+behavior at a time. Flask/UI work remains deferred.
 
 ## Current Priorities
-1. Add structured logging to the project one module at a time
-2. Expand loader invariants and tests
-3. Add data integrity tests
-4. Add selector/grammar tests for known failure cases
+1. Finalize and document the tag-index refactor; the user reports the full suite passed.
+2. Complete the three remaining loader checks listed below.
+3. Add the agreed source-data integrity tests as a separate task.
+4. Expand deterministic selector, grammar, and generation coverage for known failures.
 
 ## Current Progress
 
 ### Logging
-Implemented:
-- loader.py: runtime reset, subject loading, and description loading
-- logic.py: weighted choices, description mix, constraints, and subject pairing
-- generator.py: loading and generation stage boundaries
+The logging pass covered loader.py (including weights), generator.py, logic.py,
+selector.py, filters.py, and grammar.py. Major stages and meaningful results use
+INFO; diagnostic details use DEBUG. Configuration belongs in the starting block,
+not at module import time. Additional logs should address demonstrated needs.
 
-Remaining:
-- loader.py: weight loading
-- selector.py
-- filters.py
-- grammar.py
-
-Logging configuration currently lives in generator.py.
-Move configuration to the application entry point when reviewing startup.
+### Tag-Index Refactor
+- Target/current user implementation: tag name -> list of subject IDs.
+- reset_runtime_state() initializes the tag mapping with defaultdict(list).
+- load_subjects() appends each subject ID to the lists for its declared tags.
+- GlobalState.all_subjects remains the authoritative source of subject metadata.
+- subject_filter_by_tag() reads IDs, retrieves metadata from all_subjects,
+  deduplicates eligible IDs with a set, and returns a list.
+- filter_categories_for_tag() collects IDs directly from each tag list;
+  it no longer calls .keys() on per-tag values.
+- subject_filter_by_subcategory_tag() already returns subject IDs.
+- The category filter continues returning category -> set(subcategory names).
+- Test fixtures must represent per-tag values as ID lists too.
+- The user reports these changes and the updated fixtures passed the full suite.
 
 ### Testing
-tests/test_loader.py currently checks:
-- Runtime containers populate after loading.
-- Runtime containers are empty after resetting.
+Completed and reported passing in conversation:
+- Runtime containers populate after loading and are cleared by reset.
+- All four categories load: creatures, plants, items, shapes.
+- Loaded subject IDs match the four expected subject JSON files.
+- Subject IDs are unique across those files (a source-data integrity check).
+- Every subject appears under its declared subcategory.
+- One subject with zero descriptions produces a valid subject-only sentence.
+- Three subjects with one XY description: the unreferenced subject receives a
+  valid ID and quantity; the XY entry references two different placeholders.
+- Subcategory filtering accepts any required tag, permits empty requirements,
+  and lets exclusions override required matches.
+- Category filtering omits subcategories with no eligible subjects.
 
-These are initial checks. They do not yet verify index correctness, complete
-file loading, or repeated-load behavior.
+Exactly three additions remain in the currently agreed test_loader.py scope:
+1. Tag indexing: each subject appears under every declared tag.
+2. Description loading: complete source records reach the correct X/XY indexes.
+3. Weight loading: weights_data matches weights.json.
+
+Some completed work is known from conversation rather than the pushed files.
+GitHub main inspected for this update was e710471; its loader tests still contain
+only the original population/reset checks, and its category-filter fixture still
+uses per-tag metadata dictionaries. Reconcile local changes before treating that
+snapshot as the complete current implementation.
 
 ## Known Issues and Verification Targets
 
 ### Subject Selection
-`selector.py` XY path can fail with `required_tags` undefined
-- choose_subject_ids() has inconsistent tag variables in its XY branch.
-- required_tags_x is commented out while required_tags is still referenced.
-- Depending on the preceding path, required_tags may be undefined or may
-  contain values from a previous description.
-- Review both X and Y filtering arguments and selected subject assignments.
+- The earlier undefined/stale XY tag-variable issue and Y using X's requirements
+  were corrected in the reviewed selector code.
+- choose_subject_ids() now fills every remaining zero-valued subject slot after
+  processing descriptions. This covers zero descriptions and unreferenced subjects.
+- Multiple descriptions can refer to one subject placeholder. Verify that its
+  final ID satisfies every applicable description slot; combining requirements
+  across slots is distinct from ANY semantics within a single slot.
 
-### Index Compatibility
-`selector.py` / `filters.py` recently changed from list-based tag lookup to dict-based tag lookup and may still contain downstream assumptions
-- GlobalState.index["tags"] changed from defaultdict(list) to
-  defaultdict(dict).
-- Audit selector.py and filters.py for assumptions about the old structure.
+### Index Compatibility and Filtering
+- Tags previously mapped to dictionaries of metadata keyed by subject ID;
+  the current refactor replaces those values with ID lists.
+- Required tags within one description slot are alternatives (ANY).
+- Empty required tags mean no restriction; any excluded tag disqualifies a subject.
+- Description 45 (impalement) exposed the earlier ANY/ALL mismatch: organic OR
+  shape is intended. No subject needs both tags to qualify.
+- Metadata lookups belong in all_subjects; keep fixtures and comments consistent.
+
+### Resource Loading Fixes
+- Uppercase .JSON extensions caused objects, plants, and shapes to be skipped.
+  Their extensions were normalized to .json.
+- Shape records lacked subcategory fields; these were added.
+- A subsequent run loaded 1,171 subjects across four categories and 19 subcategories.
+- Category presence alone does not establish complete loading; retain ID checks.
 
 ### Grammar
 `grammar.py` previously treated description dicts as strings; fixed locally, needs regression test
@@ -64,7 +93,7 @@ file loading, or repeated-load behavior.
 ### Edge Cases
 subject/description planning path still needs deterministic tests for edge cases
 Add deterministic coverage for:
-- One subject with zero descriptions
+- Additional subject/description combinations beyond the two regression cases above
 - X and XY description combinations
 - Requested subject counts and valid subject assignments
 - Empty filtering results
@@ -72,24 +101,30 @@ Add deterministic coverage for:
 
 ## Recent Architecture Changes
 - Replaced `clear_indexes()` with `reset_runtime_state()`
-- `GlobalState.index["tags"]` changed from `defaultdict(list)` to `defaultdict(dict)`
+- `GlobalState.index["tags"]` now uses `defaultdict(list)` with subject IDs only
 - `GlobalState.index["x_descriptions"]` and `["xy_descriptions"]` now behave as direct lookup dictionaries
 - `generator.py` should remain the top-level orchestration layer
-- `choose_subject_ids()` should be called explicitly by `generator.py`, not hidden inside `select_subjects_for_descriptions()`
+- `choose_subject_ids()` should be called explicitly by `generator.py`, not hidden inside `build_grammar_plan()`
 
 ## Deferred Refactors
 - Normalize tag fields when building `desc_plan` so all tag constraints are always lists
-- Audit selector XY path for variable consistency (`required_tags_x`, `required_tags_y`, etc.)
+- Add a prefer-unique-descriptions toggle and finite candidate pools; allow repeats
+  after unused eligible descriptions are exhausted. Keep this refactor deferred.
 - Reevaluate `GlobalState.index["subcategories"]` list vs set tradeoffs later
 - Remove dead helper functions in `loader.py` if confirmed unused
 
 ## Testing Priorities
+The three remaining loader checks above define the current loader scope. Do not
+expand it automatically. The following broader goals are a separate backlog.
+
 1. Strengthen loader tests with invariants
    - Expected source files are loaded.
    - Subject and description IDs are valid and unique.
    - Index entries refer to the correct loaded subjects.
    - Reset followed by reload produces consistent state.
-2. Add data integrity tests for JSON inputs
+2. Add source-data integrity tests for required fields/types, description-ID
+   uniqueness, usable weights, quantity bounds, and description/subject compatibility.
+   Runtime validation functions are a separate implementation decision.
 3. Add selector tests for tag filtering and subject count guarantees
 4. Add grammar tests for 0-desc / 1-desc / XY-desc combinations
 5. Add generator integration tests for stable end-to-end runs
@@ -113,6 +148,9 @@ INFO:
 - Major operations beginning
 - Useful completion summaries
 - High-level progress that remains useful during normal troubleshooting
+- Meaningful intermediate stages and generation decisions; level is not determined
+  by call depth. An INFO-only run should show the sentence taking shape.
+- For quick decisions, prefer one result message over start/end pairs.
 
 Examples:
 - "loading subject files"
@@ -122,7 +160,8 @@ Examples:
 
 DEBUG:
 - Individual files being processed
-- Intermediate values, counts, choices, and plans
+- Detailed intermediate values, counts, choices, and plans
+- Options and weights behind meaningful INFO results; filter helpers use DEBUG
 - Filtering inputs and candidate counts
 - Internal state needed to explain a result or failure
 
@@ -165,25 +204,40 @@ Use logging placeholders with values passed as separate arguments:
     logger.debug("loaded %s subjects", subject_count)
 
 Do not use f-strings or preformatted strings in logging calls.
-Use f-strings for ordinary string construction outside logging.
+Use f-strings for ordinary string construction outside logging, including exception messages.
 
 Use %s for ordinary values, including numbers and collections.
-Use %r when the exact representation helps reveal an ambiguous value.
+Use %r when the exact representation helps reveal an ambiguous value, especially
+string identifiers or arguments accepting strings, lists, or None. Lists and
+dictionaries already display their elements using representations with %s.
+In f-strings, {value!r} provides the corresponding conversion.
 
 Passing arguments separately defers message formatting.
 It does not defer function calls used to calculate those arguments.
 
 ### Logging Ownership
 - generator.py logs major pipeline boundaries and useful overall results.
-- Individual modules log the details of their own operations.
+- Individual modules log meaningful results and details of their own operations.
+- General helpers such as weighted_choice() keep diagnostic details at DEBUG.
+- Do not add a log at every level merely to fill a pattern.
 - Avoid duplicate messages at multiple layers unless they add context.
 - Keep core generation reusable: use logging for diagnostics instead of print().
 - CLI output intended for the user remains separate from diagnostic logging.
 
+### Failure Ownership
+- Required-data loaders log caught JSON/filesystem failures and raise again.
+- load_data() coordinates; the starting block catches those failures and exits 1.
+- Do not log the same traceback at multiple levels.
+- Use logger.exception() only inside an exception handler.
+- Explicit invalid-value checks raise descriptive specific exceptions; bare raise
+  re-raises an exception currently being handled.
+- Unexpected generation bugs remain visible during development; do not broadly
+  catch KeyError, TypeError, or ValueError just to suppress them.
+
 ## Current Rule of Thumb
-Do not continue broad refactors until:
-- logging exists in selector/filter failure paths
-- tests can reproduce known bugs
+Use focused tests to protect important rules and previous bugs. Finish agreed
+module scope before moving on; add broader work only through an explicit scope
+decision. Prefer bounded fixes/refactors over a rewrite of the generation pipeline.
 
 ## Working Approach
 - Follow execution order when reviewing logging.
@@ -197,6 +251,9 @@ Do not continue broad refactors until:
 - Call choose_subject_ids() explicitly from generator.py.
 - Keep CLI/UI behavior separate from generation logic.
 - reset_runtime_state() replaces clear_indexes().
-- The tag index maps tags to dictionaries keyed by subject ID.
+- The tag index maps tags to lists of subject IDs; metadata lives in all_subjects.
+- select_descriptions() was renamed build_description_plan().
+- select_subjects_for_descriptions() was renamed build_grammar_plan().
+- enforce_constraints() was renamed assign_subjects_to_descriptions().
 - X and XY description indexes provide direct lookup by description ID.
 - Flask/UI expansion remains deferred while the backend is stabilized.
