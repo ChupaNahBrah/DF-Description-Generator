@@ -92,8 +92,8 @@ def test_category_filter_offers_valid_subcategories(monkeypatch):
             "test_category": {"eligible", "blocked"}
         },
         "tags": {
-            "organic": {101: test_subjects[101], 103: test_subjects[103]},
-            "shape": {103: test_subjects[103]}
+            "organic": [101, 103],
+            "shape": [103]
         }
     }
 
