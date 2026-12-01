@@ -1,10 +1,17 @@
 # Logic for selecting subjects/descriptions
-from ..data.loader import GlobalState
-from ..data.filters import subject_filter_by_tag, filter_categories_for_tag, subject_filter_by_subcategory_tag
-from .logic import assign_subjects_to_descriptions
-from collections import defaultdict
-import random
+
 import logging
+import random
+from collections import defaultdict
+
+from ..data.filters import (
+    filter_categories_for_tag,
+    subject_filter_by_subcategory_tag,
+    subject_filter_by_tag,
+)
+from ..data.loader import GlobalState
+from .logic import assign_subjects_to_descriptions
+
 logger = logging.getLogger(__name__)
 
 # Generate quantities for each subject, respecting any min/max requirements.
@@ -12,7 +19,7 @@ logger = logging.getLogger(__name__)
 def decide_subject_quantities(grammar_plan):
     logger.info("generating subject quantities")
     
-    for subj_key, id in grammar_plan["chosen_subject_ids"].items():
+    for subj_key in grammar_plan["chosen_subject_ids"]:
         # Sets minimum quantity to requirement or 1 if there isn't one
         # Need to update if x_min/max or y_max is introduced
         for desc_data in grammar_plan.values():
@@ -139,7 +146,7 @@ def build_grammar_plan(desc_plan, constraints, subject_count):
 
         # Need to update if quantity requirements change
         # Copies quantity requirements from desc_plan to grammar_plan since choose_subject_ids() uses only grammar_plan
-        if "y_min_quantity" in desc_data.keys():
+        if "y_min_quantity" in desc_data:
             grammar_plan[key]["y_min_quantity"] = desc_data["y_min_quantity"]
             logger.debug("  y_min_quantity=%s", desc_data["y_min_quantity"])
 
